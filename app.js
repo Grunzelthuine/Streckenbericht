@@ -1979,6 +1979,8 @@ SONDERFALL "Große Treibjagd": Steht oben "Große Treibjagd" und gibt es unter J
 - Jeder handschriftlich eingetragene Gast in "gaeste": [{"name":"wie geschrieben","gastgeber":"id des Schützen, unter dessen Namen die Gastzeile steht","erlegt":{...},"punkte_zettel":null,"unsicher":null}]. Gäste ohne Strecke weglassen. Nicht lesbare Namen: "name":"" und in "unsicher" vermerken.
 - Spalten "Beitrag bez." und "Kostenbeitrag" ignorieren.
 
+WICHTIG für gültiges JSON: In Texten (bemerkung, hinweise, unsicher, Namen) KEINE geraden Anführungszeichen (") verwenden, sondern „…“ oder '…'. Halte "hinweise" und "unsicher" kurz (max. ein Satz). Keine Kommentare im JSON.
+
 Antworte ausschließlich mit JSON in genau diesem Format, ohne weiteren Text:
 {"datum":"YYYY-MM-DD","art":"normal | venslage | treibjagd","eintraege":[{"schuetze_id":"id oder null","name_zettel":"...","erlegt":{"hase":0},"hund":{},"punkte_zettel":null,"unsicher":null}],"gaeste":[],"revier":{},"sonderkoenig":"","bemerkung":"","hinweise":[]}`;
 }
@@ -1991,36 +1993,22 @@ async function analysePhoto(file) {
   try {
     const dataUrl = await imageToJpeg(file);
     const b64 = dataUrl.split(',')[1];
-    let text;
-    if (kiUeberServer()) {
-      // Schlüssel liegt im Konten-Server – auf dem Gerät ist keiner nötig
-      text = (await Konto.ki(b64, buildPrompt(), ctrl.signal)).text;
-    } else {
-    const model = state.cfg.model || FALLBACK_MODEL;
-    const r = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST', signal: ctrl.signal,
-      headers: {
-        'content-type': 'application/json',
-        'x-api-key': state.cfg.apiKey,
-        'anthropic-version': '2023-06-01',
-        'anthropic-dangerous-direct-browser-access': 'true',
-      },
-      body: JSON.stringify({
-        model, max_tokens: 3000,
-        messages: [{ role: 'user', content: [
-          { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: b64 } },
-          { type: 'text', text: buildPrompt() },
-        ] }],
-      }),
-    });
-    const j = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(j?.error?.message || `API-Fehler ${r.status}`);
-    text = (j.content || []).filter(c => c.type === 'text').map(c => c.text).join('');
+    // Erster Versuch; ist die Antwort kein gültiges JSON (abgeschnitten oder kaputte Anführungszeichen),
+    // automatisch ein zweiter Versuch mit strengerem Hinweis.
+    let parsed, letzterFehler;
+    for (let versuch = 1; versuch <= 2 && !parsed; versuch++) {
+      const prompt = buildPrompt() + (versuch > 1 ? KI_RETRY_HINWEIS : '');
+      const { text, stop } = await kiAnfrage(b64, prompt, ctrl.signal);
+      if ($('#sheet').hidden) return; // abgebrochen
+      try { parsed = parseKiJson(text); }
+      catch (e) {
+        letzterFehler = stop === 'max_tokens'
+          ? 'Die Antwort der KI war zu lang und wurde abgeschnitten.'
+          : `Die Antwort der KI war kein gültiges JSON (${e.message}).`;
+        console.warn('KI-Antwort unbrauchbar (Versuch ' + versuch + '):', stop, text);
+      }
     }
-    const m = text.match(/\{[\s\S]*\}/);
-    if (!m) throw new Error('Antwort der KI enthielt kein JSON.');
-    const parsed = JSON.parse(m[0]);
-    if ($('#sheet').hidden) return; // abgebrochen
+    if (!parsed) throw new Error(letzterFehler + ' Auch der zweite Versuch ist fehlgeschlagen.');
     applyAiResult(parsed, dataUrl);
   } catch (e) {
     if (e.name === 'AbortError') return;
@@ -2028,6 +2016,67 @@ async function analysePhoto(file) {
       `<button class="btn secondary" id="failManual">Manuell erfassen</button><button class="btn" id="failRetry">Neues Foto</button>`);
     $('#failManual').addEventListener('click', () => openEditor(null));
     $('#failRetry').addEventListener('click', startPhoto);
+  }
+}
+
+const KI_RETRY_HINWEIS = `
+
+ACHTUNG, zweiter Versuch: Deine letzte Antwort war kein gültiges JSON. Antworte jetzt NUR mit dem JSON-Objekt, so knapp wie möglich: nur Zeilen mit Strecke, "unsicher" nur wenn nötig und kurz, "hinweise" höchstens 3 kurze Einträge, keine geraden Anführungszeichen in Texten.`;
+
+/** Schickt Foto + Anweisung an Claude (über den Konten-Server oder direkt). Liefert { text, stop }. */
+async function kiAnfrage(b64, prompt, signal) {
+  if (kiUeberServer()) {
+    // Schlüssel liegt im Konten-Server – auf dem Gerät ist keiner nötig
+    const r = await Konto.ki(b64, prompt, signal);
+    return { text: r.text || '', stop: r.stop || null };
+  }
+  const model = state.cfg.model || FALLBACK_MODEL;
+  const r = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST', signal,
+    headers: {
+      'content-type': 'application/json',
+      'x-api-key': state.cfg.apiKey,
+      'anthropic-version': '2023-06-01',
+      'anthropic-dangerous-direct-browser-access': 'true',
+    },
+    body: JSON.stringify({
+      model, max_tokens: 8000,
+      messages: [{ role: 'user', content: [
+        { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: b64 } },
+        { type: 'text', text: prompt },
+      ] }],
+    }),
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j?.error?.message || `API-Fehler ${r.status}`);
+  return { text: (j.content || []).filter(c => c.type === 'text').map(c => c.text).join(''), stop: j.stop_reason || null };
+}
+
+/** JSON aus der KI-Antwort holen, kleine Formfehler reparieren. Wirft bei unbrauchbarer Antwort. */
+function parseKiJson(text) {
+  let t = String(text || '').replace(/```(?:json)?/gi, '');
+  const a = t.indexOf('{'), b = t.lastIndexOf('}');
+  if (a < 0 || b <= a) throw new Error('kein JSON gefunden');
+  t = t.slice(a, b + 1);
+  try { return JSON.parse(t); } catch (e1) {
+    const fix = t
+      .replace(/\/\/[^\n"]*$/gm, '')                       // // Kommentare am Zeilenende
+      .replace(/,\s*([}\]])/g, '$1');                      // überzählige Kommas
+    try { return JSON.parse(fix); } catch { /* weiter */ }
+    // Gerade Anführungszeichen mitten in Textwerten maskieren: " gilt nur als Ende, wenn danach , } ] oder : folgt
+    let out = '', inStr = false;
+    for (let i = 0; i < t.length; i++) {
+      const c = t[i];
+      if (c === '\\' && inStr) { out += c + (t[++i] ?? ''); continue; }
+      if (c === '"') {
+        if (!inStr) { inStr = true; out += c; continue; }
+        const rest = t.slice(i + 1).match(/^\s*(.)/);
+        if (!rest || /[,}\]:]/.test(rest[1])) { inStr = false; out += c; } else out += '\\"';
+        continue;
+      }
+      out += c;
+    }
+    try { return JSON.parse(out); } catch { throw e1; }
   }
 }
 

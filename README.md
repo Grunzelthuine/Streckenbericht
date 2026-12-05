@@ -4,6 +4,11 @@
 
 Web-App (PWA) für die Erlegerliste. Du erfasst die Jagdtage, alle anderen sehen den aktuellen Stand über einen Link.
 
+## Neu in 2.25.7: Foto-Auswertung robuster
+- Große Listen (z. B. Große Treibjagd mit Gästen) scheiterten mit einer JSON-Fehlermeldung: Die Antwort der KI wurde bei 3000 Tokens abgeschnitten oder enthielt gerade Anführungszeichen in Texten.
+- Jetzt: bis 8000 Tokens (Worker `ki.maxTokens` und direkter Aufruf), kleine JSON-Fehler werden repariert, sonst startet automatisch ein zweiter Versuch. Klare Meldung, falls die Antwort zu lang war.
+- **Worker neu veröffentlichen** (`Jagd-Test/server/worker.js` in Cloudflare), damit die 8000 Tokens und `stop` greifen.
+
 ## Neu ab 2.25.0: eigene Konten, Benachrichtigungen, Jagdzeiten
 
 - **Konten:** Jeder Jäger legt sich ein Konto mit Vor- und Nachnamen und eigenem Passwort an. Sebastian gibt es frei. Kein GitHub-Token mehr auf den Handys. Das gemeinsame Passwort gilt im Übergang weiter. Wer noch kein Konto hat, sieht auf der Startseite den Hinweis „Bitte eigenes Konto anlegen“.
