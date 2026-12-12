@@ -7,7 +7,7 @@ Web-App (PWA) für die Erlegerliste. Du erfasst die Jagdtage, alle anderen sehen
 ## Neu in 2.25.7: Foto-Auswertung robuster
 - Große Listen (z. B. Große Treibjagd mit Gästen) scheiterten mit einer JSON-Fehlermeldung: Die Antwort der KI wurde bei 3000 Tokens abgeschnitten oder enthielt gerade Anführungszeichen in Texten.
 - Jetzt: bis 8000 Tokens (Worker `ki.maxTokens` und direkter Aufruf), kleine JSON-Fehler werden repariert, sonst startet automatisch ein zweiter Versuch. Klare Meldung, falls die Antwort zu lang war.
-- **Worker neu veröffentlichen** (`Jagd-Test/server/worker.js` in Cloudflare), damit die 8000 Tokens und `stop` greifen.
+- **Worker neu veröffentlichen** (`Jagd-Test/server/worker-live.js` in Cloudflare, Worker „jagd“), damit die 8000 Tokens und `stop` greifen.
 
 ## Neu ab 2.25.0: eigene Konten, Benachrichtigungen, Jagdzeiten
 
