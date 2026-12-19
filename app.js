@@ -26,7 +26,7 @@ async function repairApp() {
 window.addEventListener('error', e => showRescue(e.message));
 window.addEventListener('unhandledrejection', e => { if (!(e.reason && e.reason.name === 'AbortError')) showRescue(e.reason?.message || e.reason); });
 
-const APP_VERSION = '2.25.6';
+const APP_VERSION = '2.25.8';
 /* Einstellungen je Installation (config.js): Konten-Server, Test-Umgebung, abweichende Speicherorte */
 const CONF = self.JAGD_CFG || {};
 const LSP = CONF.lsPrefix || '';
@@ -1970,6 +1970,7 @@ SONDERFALL "Jagdtag mit Venslage": Steht unten auf dem Zettel "Jagdtag mit Vensl
 - Unsere vorgedruckten Schützen oben wie gewohnt in "eintraege".
 - Die handschriftlichen Jäger der Venslage-Tabelle in "gaeste": [{"name":"wie geschrieben, möglichst als \"Nachname, Initial\" (z. B. A. Vogt → \"Vogt, A.\")","erlegt":{...},"punkte_zettel":null,"unsicher":null}]. Nur Jäger mit Strecke aufnehmen. Namen sind Handschrift – wenn unsicher, in "unsicher" vermerken.
 - Die Zeile "Erlegt in Thuine" (gelb) als "revier": {"hase":0,...} – das ist das Wild aus dem Revier Thuine, unabhängig davon, wer es geschossen hat.
+- Neuere Zettel haben zusätzlich die Summenzeilen "Strecke Thuine" (direkt unter unseren Schützen, vor der Tabelle "Venslage") und "Erlegt in Venslage" (unter "Erlegt in Thuine"). Das sind NUR Kontrollsummen: NICHT in "eintraege", "gaeste" oder "revier" übernehmen und nicht mit "Erlegt in Thuine" verwechseln. "revier" kommt ausschließlich aus der Zeile "Erlegt in Thuine". Passen die Summen nicht zu den Einzelzeilen, kurz in "hinweise" vermerken.
 - Einträge wie "Ast" oder andere Scherz-Vermerke sind KEIN Wild: nicht zählen, sondern in "bemerkung" erwähnen (z. B. "Brockhaus: Ast").
 - Die Zeile "Gesamtstrecke" nur zur Kontrolle nutzen; wenn unsere Zeilen + Venslage nicht zur Gesamtstrecke passen, in "hinweise" vermerken.
 
